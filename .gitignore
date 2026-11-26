@@ -3,6 +3,9 @@ _inspect/
 _inspect_check/
 _inspect_headers/
 _inspect_targets/
+_inspect_ocr/*
+!_inspect_ocr/validate_notes.py
+!_inspect_ocr/sync_notes.py
 temp_inspect/
 _章节首页/
 _test_ch02.pdf
