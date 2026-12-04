@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """生成 GitHub Pages 站点入口 index.html。
 
-以 考研数学一复习资料/提纲总览.html 为内容源，前置加入首屏、分讲导航卡片
+以 考研数学一复习资料/内容提取总览.html 为内容源，前置加入首屏、分讲导航卡片
 与分章 PDF 在线阅读区，输出到仓库根目录，供 Pages 以 main 分支根目录部署。
 """
 import os
@@ -11,7 +11,7 @@ import csv
 from urllib.parse import quote
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
-SRC = os.path.join(ROOT, '考研数学一复习资料', '提纲总览.html')
+SRC = os.path.join(ROOT, '考研数学一复习资料', '内容提取总览.html')
 OUT = os.path.join(ROOT, 'index.html')
 CSV_PATH = os.path.join(ROOT, '分章PDF', '_拆分清单.csv')
 
@@ -111,7 +111,7 @@ def build_hero():
 </section>
 <hr />
 <h2 class="sec-title" id="chapters">分讲导航</h2>
-<p class="sec-desc">点击进入该讲复习资料。每讲均按「教材原始框架 + 核心知识点 / 公式定理 / 典型题型与解题思路 / 复习重点 / 易错点」组织。</p>
+<p class="sec-desc">点击进入该讲内容提取。每讲按书内页顺序逐页转录定义、公式、证明、例题与习题，并保留原书图号、例题编号和扫描矛盾说明。</p>
 <div class="grid">
 """
 
@@ -179,7 +179,7 @@ def main():
     # 5) 标题与描述
     html = re.sub(
         r'<title>.*?</title>',
-        '<title>考研数学一 · 高数分章复习资料 | 张宇基础30讲拆分</title>',
+        '<title>考研数学一 · 高数分章内容提取 | 张宇基础30讲拆分</title>',
         html,
         count=1,
         flags=re.S,

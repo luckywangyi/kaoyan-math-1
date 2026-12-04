@@ -1,6 +1,8 @@
 from pathlib import Path
 import re
 
+import markdown
+
 ROOT = Path(__file__).resolve().parents[1]
 DIR = ROOT / "考研数学一复习资料"
 RANGES = {
@@ -9,7 +11,7 @@ RANGES = {
     11: (282, 293), 12: (294, 303), 13: (304, 337), 14: (338, 376), 15: (377, 408),
     16: (409, 463), 17: (464, 487), 18: (488, 545),
 }
-REQUIRED = [
+FORBIDDEN_SUMMARY = [
     "## 〇、教材原始框架",
     "## 一、核心知识点",
     "## 二、公式定理",
@@ -17,19 +19,43 @@ REQUIRED = [
     "## 四、复习重点",
     "## 五、易错点",
     "## 六、配套与自检",
+    "识别特征",
+    "易错关口",
 ]
 
 errors = []
+for path in sorted(DIR.glob("*.md")):
+    data = path.read_bytes()
+    if not data.startswith(b"\xef\xbb\xbf"):
+        errors.append(f"{path.name}：缺少 UTF-8 BOM，Windows 按 GBK 打开会乱码")
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        errors.append(f"{path.name}：不是合法 UTF-8：{exc}")
+        continue
+    if "\ufffd" in text:
+        errors.append(f"{path.name}：含 Unicode 替换字符")
+    if any(ord(char) < 32 and char not in "\n\r\t" for char in text):
+        errors.append(f"{path.name}：含异常控制字符")
+
 for n, (lo, hi) in RANGES.items():
     path = next(DIR.glob(f"第{n:02d}讲_*.md"))
-    text = path.read_text(encoding="utf-8")
-    for heading in REQUIRED:
-        if text.count(heading) != 1:
-            errors.append(f"第{n}讲：标题 {heading} 数量={text.count(heading)}")
-    if "✅ 正文已按拆分 PDF 填写" not in text:
-        errors.append(f"第{n}讲：缺少完成状态")
+    text = path.read_text(encoding="utf-8-sig")
+    if "（扫描PDF内容提取）" not in text.splitlines()[0]:
+        errors.append(f"第{n}讲：标题未标明扫描PDF内容提取")
+    if f"书内页{lo}—{hi}" not in text:
+        errors.append(f"第{n}讲：缺少来源页码范围 {lo}—{hi}")
+    pages = [int(value) for value in re.findall(r"^## 书内页\s*(\d+)", text, re.M)]
+    expected = list(range(lo, hi + 1))
+    if pages != expected:
+        errors.append(f"第{n}讲：页标题不连续，应有 {lo}—{hi}，实际 {pages}")
+    for heading in FORBIDDEN_SUMMARY:
+        if heading in text:
+            errors.append(f"第{n}讲：仍含概括性总结栏目或措辞 {heading}")
     if re.search(r"待填|TODO|TBD|待补充|留待后续", text, re.I):
         errors.append(f"第{n}讲：仍有占位符")
+    if "【原扫描此处无法确认，未补写】" in text:
+        errors.append(f"第{n}讲：仍有未确认的扫描内容")
     if len(text.splitlines()) < 65:
         errors.append(f"第{n}讲：正文可能过短（{len(text.splitlines())} 行）")
     refs = re.findall(r"书内(?:页|第)?\s*(\d+)\s*页?(?:\s*[–—-]\s*(\d+))?", text)
@@ -47,10 +73,36 @@ for n, (lo, hi) in RANGES.items():
     without_display = text.replace("$$", "")
     if len(re.findall(r"(?<!\\)\$", without_display)) % 2:
         errors.append(f"第{n}讲：$ 定界符不成对")
-    print(f"第{n:02d}讲：{len(text.splitlines())} 行，{len(refs)} 处书内页码引用")
+
+    html_source = text.replace(r"\{", r"\lbrace{}").replace(r"\}", r"\rbrace{}")
+    rendered = markdown.markdown(
+        html_source,
+        extensions=["tables", "fenced_code", "toc", "sane_lists"],
+    )
+    broken_braces = re.findall(r"\\(?:left|right)\s*[{}]", rendered)
+    if broken_braces:
+        errors.append(
+            f"第{n}讲：Markdown 转换后有 {len(broken_braces)} 处花括号定界符丢失反斜杠"
+        )
+    glued_delimiters = re.findall(
+        r"\\(?:left|right)\\(?:lbrace|rbrace)[A-Za-z]", html_source
+    )
+    if glued_delimiters:
+        errors.append(
+            f"第{n}讲：有 {len(glued_delimiters)} 处花括号定界符与后续字母连写"
+        )
+    ungrouped_fraction = re.findall(
+        r"\\frac\s+[A-Za-z]\s*\\mathrm\s+[A-Za-z]", text
+    )
+    if ungrouped_fraction:
+        errors.append(
+            f"第{n}讲：有 {len(ungrouped_fraction)} 处未分组分式使用 \\mathrm 作为分母"
+        )
+
+    print(f"第{n:02d}讲：{len(text.splitlines())} 行，{len(pages)} 个书内页标题，{len(refs)} 处页码引用")
 
 if errors:
     print("\n校验失败：")
     print("\n".join(errors))
     raise SystemExit(1)
-print("\n18 讲结构、状态、占位符、页码范围和公式定界符检查通过。")
+print("\n18 讲逐页提取结构、来源范围、占位符、频次措辞和公式定界符检查通过。")
